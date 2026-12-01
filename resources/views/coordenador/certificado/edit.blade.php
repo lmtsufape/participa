@@ -1,6 +1,9 @@
-@extends('coordenador.detalhesEvento')
+@extends('layouts.app')
 
-@section('menu')
+@section('sidebar')
+@endsection
+
+@section('content')
 
 <style>
     #texto {

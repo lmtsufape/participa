@@ -1,5 +1,9 @@
-@extends('coordenador.detalhesEvento')
-@section('menu')
+@extends('layouts.app')
+
+@section('sidebar')
+@endsection
+
+@section('content')
     <div id="divCadastrarAssinatura" class="comissao">
         <div class="row">
             <div class="col-sm-12">

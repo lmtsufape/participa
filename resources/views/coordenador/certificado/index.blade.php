@@ -1,68 +1,57 @@
-@extends('coordenador.detalhesEvento')
+@extends('layouts.app')
 
-@section('menu')
+@section('sidebar')
+@endsection
 
-<div class="container "  style="position: relative;">
-    <div class="row justify-content-center titulo-detalhes">
-        <div class="col-sm-12">
-            <div class="row">
-                <div class="col-sm-10">
-                    <h1>Certificados</h1>
-                </div>
-                <div class="col-sm-2">
-                    <a href="{{ route('coord.cadastrarCertificado', ['eventoId' => $evento->id]) }}" class="btn btn-primary">Novo Certificado</a>
-                </div>
-            </div>
-        </div>
-    </div>
-    <div class="row cards-eventos-index">
-        @foreach ($certificados as $certificado)
+@section('content')
+
+<div class="container">
+    <x-ui.content-header
+        title="Certificados"
+        description="Gerencie os modelos e as emissões de certificados do evento."
+        :href="route('coord.cadastrarCertificado', [
+            'eventoId' => $evento->id,
+        ])"
+        button-text="Novo certificado"
+    />
+
+    <div class="row g-3">
+        @forelse ($certificados as $certificado)
             @can('isCoordenadorOrCoordenadorDasComissoes', $evento)
-                <div class="card" style="width: 16rem;">
-                    <img class="img-card" src="{{asset('storage/'.$certificado->caminho)}}" class="card-img-top" alt="...">
-                    <div class="card-body">
-                        <div class="row">
-                            <div class="col-sm-12">
-                                <h5 class="card-title">
-                                    <div class="row">
-                                        <div class="col-sm-10">
-                                            {{$certificado->nome}}
-                                        </div>
-                                    </div>
-                                </h5>
-                            </div>
-                        </div>
-                        <div>
-                            <div>
-                                <a href="{{route('coord.modeloCertificado', $certificado->id)}}">
-                                    <img src="{{asset('img/icons/arrows-rotate-solid-full.svg')}}" alt="Atualizar modelo" style="width: 16px; height: 16px; margin-right: 8px; filter: brightness(0);">Atualizar modelo
-                                </a>
-                            </div>
-                            <div>
-                                <a href="{{route('coord.editarCertificado', ['eventoId' => $certificado->evento->id, 'id' => $certificado->id])}}">
-                                    <img src="{{asset('img/icons/edit-regular.svg')}}" alt="Editar" style="width: 16px; height: 16px; margin-right: 8px;">Editar
-                                </a>
-                            </div>
-                            <div>
-                                <a data-bs-toggle="modal" data-bs-target="#modalStaticDuplicarCertificado_{{$certificado->id}}" style="color: #3490dc; cursor: pointer;">
-                                    <img src="{{asset('img/icons/documento.svg')}}" alt="Duplicar" style="width: 16px; height: 16px; margin-right: 8px;">Duplicar
-                                </a>
-                            </div>
-                            <div>
-                                <a href="{{route('coord.listarEmissoes', $certificado)}}">
-                                    <img src="{{asset('img/icons/list.svg')}}" alt="Listar certificados emitidos" style="width: 16px; height: 16px; margin-right: 8px; filter: brightness(0);">Listar certificados emitidos
-                                </a>
-                            </div>
-                            <div>
-                                <a data-bs-toggle="modal" data-bs-target="#modalStaticDeletarCertificado_{{$certificado->id}}" style="color: red; cursor: pointer;">
-                                    <img src="{{asset('img/icons/trash-alt-regular.svg')}}" alt="Deletar certificado" style="width: 16px; height: 16px; margin-right: 8px; filter: brightness(0);">Deletar certificado
-                                </a>
-                            </div>
-                        </div>
-                    </div>
+                <div class="col-12 col-md-6 col-xl-4">
+                    <x-certificado-card
+                        :certificado="$certificado"
+                    />
                 </div>
             @endcan
-        @endforeach
+        @empty
+            <div class="col-12">
+
+                <div class="bg-white border rounded-3 text-center py-5 px-3">
+
+                    <div class="d-inline-flex align-items-center
+                                justify-content-center rounded-circle
+                                bg-light p-4 mb-3">
+
+                        <i class="bi bi-file-earmark-medical fs-2"
+                        style="color: #123f4d;"
+                        aria-hidden="true"></i>
+
+                    </div>
+
+                    <h5 class="fw-semibold mb-2">
+                        Nenhum certificado cadastrado
+                    </h5>
+
+                    <p class="text-muted small mb-0">
+                        Os modelos de certificados cadastrados para
+                        este evento serão exibidos aqui.
+                    </p>
+
+                </div>
+
+            </div>
+        @endforelse
     </div>
 </div>
 

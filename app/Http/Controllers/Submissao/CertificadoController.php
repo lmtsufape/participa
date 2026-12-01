@@ -34,6 +34,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 use SimpleSoftwareIO\QrCode\Facades\QrCode;
 use App\Jobs\EmitirCertificadoPorDestinatarioJob;
+use Illuminate\Validation\Rule;
 
 class CertificadoController extends Controller
 {
@@ -499,174 +500,319 @@ class CertificadoController extends Controller
 
     public function ajaxDestinatarios(Request $request)
     {
-        if ($request->destinatario == TipoCertificado::Apresentador) {
-            $destinatarios = collect();
-            $trab = Trabalho::select(['trabalhos.*', 'users.name as user_name'])->join('users', 'trabalhos.autorId', 'users.id')->where('eventoId', '=', $request->eventoId)->orderBy('user_name')->get();
-            $trabalhos = collect();
-            foreach ($trab as $trabalho) {
-                $destinatarios->push($trabalho->autor);
-                $trabalhos->push($trabalho);
-                foreach ($trabalho->coautors as $coautor) {
-                    $destinatarios->push($coautor->user);
-                    $trabalhos->push($trabalho);
-                }
-            }
-        } elseif ($request->destinatario == TipoCertificado::ComissaoCientifica || $request->destinatario == TipoCertificado::CoordenadorComissaoCientifica) {
-            $destinatarios = User::join('comissao_cientifica_eventos', 'users.id', '=', 'comissao_cientifica_eventos.user_id')->where('comissao_cientifica_eventos.evento_id', '=', $request->eventoId)->selectRaw('DISTINCT users.*')->get()->sortBy(
-                function ($membro) {
-                    return $membro->name;
-                },
-                SORT_REGULAR)->values()->all();
-        } elseif ($request->destinatario == TipoCertificado::ComissaoOrganizadora) {
-            $destinatarios = User::join('comissao_organizadora_eventos', 'users.id', '=', 'comissao_organizadora_eventos.user_id')->where('comissao_organizadora_eventos.evento_id', '=', $request->eventoId)->selectRaw('DISTINCT users.*')->get()->sortBy(
-                function ($membro) {
-                    return $membro->name;
-                },
-                SORT_REGULAR)->values()->all();
-        } elseif ($request->destinatario == TipoCertificado::Revisor) {
-            $destinatarios = User::join('revisors', 'users.id', '=', 'revisors.user_id')->where('revisors.evento_id', '=', $request->eventoId)->selectRaw('DISTINCT users.*')->get()->sortBy(
-                function ($revisor) {
-                    return $revisor->name;
-                },
-                SORT_REGULAR)->values()->all();
-        } elseif ($request->destinatario == TipoCertificado::Participante) {
-            $autores = Trabalho::where('eventoId', $request->eventoId)->get()->pluck('autor');
-            $cientifica = Evento::find($request->eventoId)->usuariosDaComissao;
-            $organizadora = Evento::find($request->eventoId)->usuariosDaComissaoOrganizadora;
-            $revisores = Revisor::where('evento_id', $request->eventoId)->get()->pluck('user');
-            $coautores = Coautor::where('eventos_id', $request->eventoId)->get()->pluck('user');
-            $inscritos = Inscricao::where('evento_id', $request->eventoId)->get()->pluck('user');
-            $destinatarios = $autores->merge($cientifica)
-                ->merge($organizadora)
-                ->merge($revisores)
-                ->merge($coautores)
-                ->merge($inscritos)
-                ->sortBy('name')->values()->unique('id')->all();
-        } elseif ($request->destinatario == TipoCertificado::Inscrito) {
-            $destinatarios = Inscricao::where('evento_id', $request->eventoId)->get()->pluck('user');
-        } elseif ($request->destinatario == TipoCertificado::Credenciado) {
-            $destinatarios = Inscricao::where('evento_id', $request->eventoId)
-                                    ->where('finalizada', true)
-                                    ->where('is_presente', true)
-                                    ->get()
-                                    ->pluck('user')
-                                    ->sortBy('name')
-                                    ->values();
+        $request->validate([
+            'eventoId' => ['required', 'integer', 'exists:eventos,id'],
+            'destinatario' => ['required', Rule::enum(TipoCertificado::class)],
+            'tipo_comissao_id' => [
+                'required_if:destinatario,' . TipoCertificado::OutrasComissoes->value,
+                'nullable',
+                'integer',
+            ],
+            'atividade' => [
+                'required_if:destinatario,' . TipoCertificado::InscritoAtividade->value,
+                'nullable',
+                'integer',
+                'min:0',
+            ],
+        ]);
 
-        } elseif ($request->destinatario == TipoCertificado::Palestrante) {
-            $destinatarios = Evento::find($request->eventoId)->palestrantes()->orderBy('nome')->get();
-            $palestras = $destinatarios->map(function ($destinatario) {
-                return $destinatario->palestra;
-            });
-        } elseif ($request->destinatario == TipoCertificado::OutrasComissoes) {
-            $comissao = TipoComissao::find($request->tipo_comissao_id);
-            $destinatarios = $comissao->membros()->orderBy('name')->get();
-        } elseif ($request->destinatario == TipoCertificado::InscritoAtividade) {
-            $destinatarios = collect();
-            if ($request->atividade == '0') {
-                $ativ = Atividade::where('eventoId', $request->eventoId)->orderBy('titulo')->get();
-            } else {
-                $ativ = Atividade::where('id', $request->atividade)->get();
-            }
-            $atividades = collect();
-            foreach ($ativ as $atividade) {
-                foreach ($atividade->users()->orderBy('name')->get() as $destinatario) {
-                    $destinatarios->push($destinatario);
-                    $atividades->push($atividade);
-                }
-            }
-        }
-        switch ($request->destinatario) {
+        $evento = Evento::findOrFail($request->eventoId);
+        $tipo = TipoCertificado::from((int) $request->destinatario);
+
+        $destinatarios = collect();
+        $trabalhos = collect();
+        $palestras = collect();
+        $atividades = collect();
+        $comissao = null;
+
+        switch ($tipo) {
             case TipoCertificado::Apresentador:
-                $certificados = Certificado::where([['evento_id', $request->eventoId], ['tipo', TipoCertificado::Apresentador]])->get();
-                break;
-            case TipoCertificado::Inscrito:
-                $certificados = Certificado::where([['evento_id', $request->eventoId], ['tipo', TipoCertificado::Inscrito]])->get();
-                break;
-            case TipoCertificado::ComissaoCientifica:
-                $certificados = Certificado::where([['evento_id', $request->eventoId], ['tipo', TipoCertificado::ComissaoCientifica]])->get();
-                break;
-            case TipoCertificado::ComissaoOrganizadora:
-                $certificados = Certificado::where([['evento_id', $request->eventoId], ['tipo', TipoCertificado::ComissaoOrganizadora]])->get();
-                break;
-            case TipoCertificado::Revisor:
-                $certificados = Certificado::where([['evento_id', $request->eventoId], ['tipo', TipoCertificado::Revisor]])->get();
-                break;
-            case TipoCertificado::Participante:
-                $certificados = Certificado::where([['evento_id', $request->eventoId], ['tipo', TipoCertificado::Participante]])->get();
-                break;
-            case TipoCertificado::Palestrante:
-                $certificados = Certificado::where([['evento_id', $request->eventoId], ['tipo', TipoCertificado::Palestrante]])->get();
-                break;
-            case TipoCertificado::CoordenadorComissaoCientifica:
-                $certificados = Certificado::where([['evento_id', $request->eventoId], ['tipo', TipoCertificado::CoordenadorComissaoCientifica]])->get();
-                break;
-            case TipoCertificado::OutrasComissoes:
-                $certificados = Certificado::where([['evento_id', $request->eventoId], ['tipo', TipoCertificado::OutrasComissoes], ['tipo_comissao_id', $request->tipo_comissao_id]])->get();
-                break;
-            case TipoCertificado::InscritoAtividade:
-                if ($request->atividade == '0') {
-                    $certificados = Certificado::where([['evento_id', $request->eventoId], ['tipo', TipoCertificado::InscritoAtividade]])->whereNull('atividade_id')->get();
-                } else {
-                    $certificados = Certificado::where([['evento_id', $request->eventoId], ['tipo', TipoCertificado::InscritoAtividade], ['atividade_id', $request->atividade]])->get();
+
+                $trab = Trabalho::query()
+                    ->select('trabalhos.*')
+                    ->join('users', 'trabalhos.autorId', '=', 'users.id')
+                    ->where('trabalhos.eventoId', $evento->id)
+                    ->with(['autor', 'coautors.user'])
+                    ->orderBy('users.name')
+                    ->get();
+
+                foreach ($trab as $trabalho) {
+                    if ($trabalho->autor) {
+                        $destinatarios->push($trabalho->autor);
+                        $trabalhos->push($trabalho);
+                    }
+
+                    foreach ($trabalho->coautors as $coautor) {
+                        if ($coautor->user) {
+                            $destinatarios->push($coautor->user);
+                            $trabalhos->push($trabalho);
+                        }
+                    }
                 }
+
                 break;
+
+            case TipoCertificado::ComissaoCientifica:
+            case TipoCertificado::CoordenadorComissaoCientifica:
+
+                $destinatarios = User::query()
+                    ->join(
+                        'comissao_cientifica_eventos',
+                        'users.id',
+                        '=',
+                        'comissao_cientifica_eventos.user_id'
+                    )
+                    ->where('comissao_cientifica_eventos.evento_id', $evento->id)
+                    ->select('users.*')
+                    ->distinct()
+                    ->orderBy('users.name')
+                    ->get();
+
+                break;
+
+            case TipoCertificado::ComissaoOrganizadora:
+
+                $destinatarios = User::query()
+                    ->join(
+                        'comissao_organizadora_eventos',
+                        'users.id',
+                        '=',
+                        'comissao_organizadora_eventos.user_id'
+                    )
+                    ->where('comissao_organizadora_eventos.evento_id', $evento->id)
+                    ->select('users.*')
+                    ->distinct()
+                    ->orderBy('users.name')
+                    ->get();
+
+                break;
+
+            case TipoCertificado::Revisor:
+
+                $destinatarios = User::query()
+                    ->join('revisors', 'users.id', '=', 'revisors.user_id')
+                    ->where('revisors.evento_id', $evento->id)
+                    ->select('users.*')
+                    ->distinct()
+                    ->orderBy('users.name')
+                    ->get();
+
+                break;
+
+            case TipoCertificado::Participante:
+
+                $autores = Trabalho::query()
+                    ->where('eventoId', $evento->id)
+                    ->with('autor')
+                    ->get()
+                    ->pluck('autor');
+
+                $cientifica = $evento->usuariosDaComissao;
+
+                $organizadora = $evento->usuariosDaComissaoOrganizadora;
+
+                $revisores = Revisor::query()
+                    ->where('evento_id', $evento->id)
+                    ->with('user')
+                    ->get()
+                    ->pluck('user');
+
+                $coautores = Coautor::query()
+                    ->where('eventos_id', $evento->id)
+                    ->with('user')
+                    ->get()
+                    ->pluck('user');
+
+                $inscritos = Inscricao::query()
+                    ->where('evento_id', $evento->id)
+                    ->with('user')
+                    ->get()
+                    ->pluck('user');
+
+                $destinatarios = collect()
+                    ->concat($autores)
+                    ->concat($cientifica)
+                    ->concat($organizadora)
+                    ->concat($revisores)
+                    ->concat($coautores)
+                    ->concat($inscritos)
+                    ->filter()
+                    ->unique('id')
+                    ->sortBy('name')
+                    ->values();
+
+                break;
+
+            case TipoCertificado::Inscrito:
+
+                $destinatarios = Inscricao::query()
+                    ->where('evento_id', $evento->id)
+                    ->with('user')
+                    ->get()
+                    ->pluck('user')
+                    ->filter()
+                    ->sortBy('name')
+                    ->values();
+
+                break;
+
             case TipoCertificado::Credenciado:
-                $certificados = Certificado::where([['evento_id', $request->eventoId], ['tipo', TipoCertificado::Participante]])->get(); // Certificados de Participante
+
+                $destinatarios = Inscricao::query()
+                    ->where('evento_id', $evento->id)
+                    ->where('finalizada', true)
+                    ->where('is_presente', true)
+                    ->with('user')
+                    ->get()
+                    ->pluck('user')
+                    ->filter()
+                    ->sortBy('name')
+                    ->values();
+
                 break;
+
+            case TipoCertificado::Palestrante:
+
+                $palestrantes = $evento->palestrantes()
+                    ->with('palestra')
+                    ->orderBy('nome')
+                    ->get();
+
+                foreach ($palestrantes as $palestrante) {
+                    if ($palestrante->palestra) {
+                        $destinatarios->push($palestrante);
+                        $palestras->push($palestrante->palestra);
+                    }
+                }
+
+                break;
+
+            case TipoCertificado::OutrasComissoes:
+
+                $comissao = $evento->outrasComissoes()
+                    ->whereKey($request->tipo_comissao_id)
+                    ->firstOrFail();
+
+                $destinatarios = $comissao->membros()
+                    ->orderBy('name')
+                    ->get();
+
+                break;
+
+            case TipoCertificado::InscritoAtividade:
+
+                $ativ = Atividade::query()
+                    ->where('eventoId', $evento->id)
+                    ->when(
+                        (int) $request->atividade !== 0,
+                        fn ($query) => $query->whereKey($request->atividade)
+                    )
+                    ->with([
+                        'users' => fn ($query) => $query->orderBy('name')
+                    ])
+                    ->orderBy('titulo')
+                    ->get();
+
+                foreach ($ativ as $atividade) {
+                    foreach ($atividade->users as $destinatario) {
+                        $destinatarios->push($destinatario);
+                        $atividades->push($atividade);
+                    }
+                }
+
+                break;
+
             default:
-                break;
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Tipo de destinatário inválido.',
+                ], 422);
         }
-        if ($request->destinatario == TipoCertificado::Apresentador) {
-            $data = [
-                'success' => true,
-                'destinatarios' => $destinatarios,
-                'trabalhos' => $trabalhos,
-                'certificados' => $certificados,
-            ];
-        } elseif ($request->destinatario == TipoCertificado::Palestrante) {
-            $data = [
-                'success' => true,
-                'destinatarios' => $destinatarios,
-                'palestras' => $palestras,
-                'certificados' => $certificados,
-            ];
-        } elseif ($request->destinatario == TipoCertificado::OutrasComissoes) {
-            $data = [
-                'success' => true,
-                'destinatarios' => $destinatarios,
-                'comissao' => $comissao,
-                'certificados' => $certificados,
-            ];
-        } elseif ($request->destinatario == TipoCertificado::InscritoAtividade) {
-            $data = [
-                'success' => true,
-                'destinatarios' => $destinatarios,
-                'atividades' => $atividades,
-                'certificados' => $certificados,
-            ];
-        } else {
-            $data = [
-                'success' => true,
-                'destinatarios' => $destinatarios,
-                'certificados' => $certificados,
-            ];
-        }
-        echo json_encode($data);
+
+        $tipoCertificado = $tipo === TipoCertificado::Credenciado
+            ? TipoCertificado::Participante
+            : $tipo;
+
+        $certificados = Certificado::query()
+            ->where('evento_id', $evento->id)
+            ->where('tipo', $tipoCertificado->value)
+            ->when(
+                $tipo === TipoCertificado::OutrasComissoes,
+                fn ($query) => $query->where(
+                    'tipo_comissao_id',
+                    $request->tipo_comissao_id
+                )
+            )
+            ->when(
+                $tipo === TipoCertificado::InscritoAtividade,
+                function ($query) use ($request) {
+                    if ((int) $request->atividade === 0) {
+                        $query->whereNull('atividade_id');
+                    } else {
+                        $query->where('atividade_id', $request->atividade);
+                    }
+                }
+            )
+            ->get(['id', 'nome', 'caminho']);
+
+        return response()->json([
+            'success' => true,
+
+            'destinatarios' => $destinatarios
+                ->map(fn ($destinatario) => [
+                    'id' => $destinatario->id,
+                    'name' => $destinatario->name ?? $destinatario->nome,
+                    'nome' => $destinatario->nome ?? $destinatario->name,
+                    'email' => $destinatario->email,
+                ])
+                ->values(),
+
+            'trabalhos' => $trabalhos
+                ->map(fn ($trabalho) => [
+                    'id' => $trabalho->id,
+                    'titulo' => $trabalho->titulo,
+                    'parecer_final' => $trabalho->parecer_final,
+                ])
+                ->values(),
+
+            'palestras' => $palestras
+                ->map(fn ($palestra) => [
+                    'id' => $palestra->id,
+                    'titulo' => $palestra->titulo,
+                ])
+                ->values(),
+
+            'atividades' => $atividades
+                ->map(fn ($atividade) => [
+                    'id' => $atividade->id,
+                    'titulo' => $atividade->titulo,
+                ])
+                ->values(),
+
+            'comissao' => $comissao
+                ? $comissao->only(['id', 'nome'])
+                : null,
+
+            'certificados' => $certificados,
+        ]);
     }
 
     public function enviarCertificacao(Request $request)
     {
-        $request->validate(['certificado' => 'required']);
+        $request->validate([
+            'certificado' => 'required',
+            'destinatario' => ['required', Rule::enum(TipoCertificado::class)],
+            ]);
 
         $evento = Evento::find($request->eventoId);
         $this->authorize('isCoordenadorOrCoordenadorDaComissaoOrganizadora', $evento);
         $certificado = Certificado::find($request->certificado);
+        $tipo = $request->enum('destinatario', TipoCertificado::class);
 
         if ($certificado->medidas->count() == 0) {
             return redirect()->back()->with('error', 'Atualize o modelo do certificado antes de realizar emissões');
         }
-        switch ($request->destinatario) {
+        switch ($tipo) {
             case TipoCertificado::Apresentador:
                 foreach ($request->destinatarios as $i => $destinarioId) {
                     $user = User::find($destinarioId);
@@ -848,6 +994,11 @@ class CertificadoController extends Controller
                     }
                 }
                 break;
+            default:
+                return redirect()->back()->with(
+                    'error',
+                    'Tipo de certificado não suportado.'
+                );
         }
 
         $destinatarioTipo = $request->destinatario;

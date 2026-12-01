@@ -489,24 +489,10 @@
                 style='display: block;' @endif>
                     <ul class="nav flex-column">
                         <li class="nav-item">
-                            <a class="nav-link d-flex align-items-center gap-2" id="cadastrarAssinatura"
-                                href="{{ route('coord.cadastrarAssinatura', ['eventoId' => $evento->id]) }}">
-                                <img src="{{ asset('img/icons/plus-square-solid.svg') }}" alt="" width="20px">
-                                <span>{{ __('Cadastrar assinatura') }}</span>
-                            </a>
-                        </li>
-                        <li class="nav-item">
                             <a class="nav-link d-flex align-items-center gap-2" id="listarAssinaturas"
                                 href="{{ route('coord.listarAssinaturas', ['eventoId' => $evento->id]) }}">
                                 <img src="{{ asset('img/icons/list.svg') }}" alt="" width="20px">
                                 <span>{{ __('Listar assinaturas') }}</span>
-                            </a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link d-flex align-items-center gap-2" id="cadastrarCertificado"
-                                href="{{ route('coord.cadastrarCertificado', ['eventoId' => $evento->id]) }}">
-                                <img src="{{ asset('img/icons/plus-square-solid.svg') }}" alt="" width="20px">
-                                <span>{{ __('Cadastrar certificado') }}</span>
                             </a>
                         </li>
                         <li class="nav-item">

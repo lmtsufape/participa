@@ -22,7 +22,7 @@ class AssinaturaController extends Controller
         $this->authorize('isCoordenadorOrCoordenadorDaComissaoOrganizadora', $evento);
         $assinaturas = Assinatura::where('evento_id', $evento->id)->get();
 
-        return view('coordenador.certificado.indexAssinatura', [
+        return view('coordenador.certificado.assinaturas.index', [
             'evento' => $evento,
             'assinaturas' => $assinaturas,
         ]);
@@ -38,7 +38,7 @@ class AssinaturaController extends Controller
         $evento = Evento::find($request->eventoId);
         $this->authorize('isCoordenadorOrCoordenadorDaComissaoOrganizadora', $evento);
 
-        return view('coordenador.certificado.createAssinatura', [
+        return view('coordenador.certificado.assinaturas.create', [
             'evento' => $evento,
         ]);
     }
@@ -86,7 +86,7 @@ class AssinaturaController extends Controller
         $this->authorize('isCoordenadorOrCoordenadorDaComissaoOrganizadora', $evento);
         $assinatura = Assinatura::find($id);
 
-        return view('coordenador.certificado.editAssinatura', [
+        return view('coordenador.certificado.assinaturas.edit', [
             'assinatura' => $assinatura,
             'evento' => $evento,
         ]);
