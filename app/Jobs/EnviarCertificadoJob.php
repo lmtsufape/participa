@@ -14,7 +14,7 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\RateLimiter;
+use App\Jobs\Middleware\RitmoCertificados;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use Throwable;
@@ -22,8 +22,10 @@ use Throwable;
 class EnviarCertificadoJob implements ShouldQueue, ShouldBeUnique
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
-    public $tries = 3;
-    public $timeout = 600;
+    public $tries = 0;
+    public $maxExceptions = 3;
+    public $backoff = 60;
+    public $timeout = 60;
 
     public $certificadoId;
     public $destinatarioId;
@@ -31,18 +33,21 @@ class EnviarCertificadoJob implements ShouldQueue, ShouldBeUnique
     public $cargo;
     public $path;
 
-    protected $semAnexo = null;
+    protected $semAnexo = false;
+    protected $validacaoHash;
 
     /**
      * Create a new job instance.
      */
-    public function __construct($destinatarioId, $cargo, $certificadoId, $evento_id, $path)
+    public function __construct($destinatarioId, $cargo, $certificadoId, $evento_id, $path, $semAnexo = false, $validacaoHash = null)
     {
         $this->destinatarioId = $destinatarioId;
         $this->cargo = $cargo;
         $this->evento_id = $evento_id;
         $this->certificadoId = $certificadoId;
         $this->path = $path;
+        $this->semAnexo = $semAnexo;
+        $this->validacaoHash = $validacaoHash;
 
     }
 
@@ -52,9 +57,7 @@ class EnviarCertificadoJob implements ShouldQueue, ShouldBeUnique
     public function handle(): void
     {
 
-        $key = "send-certificado-user-{$this->destinatarioId}-mails";
-        $maxAttempts = 200;
-        $decaySeconds = 60;
+
 
         $user = User::find($this->destinatarioId);
         $evento = Evento::find($this->evento_id);
@@ -76,36 +79,22 @@ class EnviarCertificadoJob implements ShouldQueue, ShouldBeUnique
             return;
         }
 
-        $funcionou = RateLimiter::attempt(
-            $key,
-            $maxAttempts,
-            function () use ($user, $evento) {
-
-                if ($this->semAnexo) {
-                    $link = route('certificado.view', urlencode($this->validacaoHash));
-                    Mail::to($user->email)->send( new EmailCertificadoSemAnexo($user, $this->cargo, $evento->nome, $link));
-                } else {
-                   //pegar o arquivo do certificado no storage
-                   if (Storage::disk('local')->exists($this->path)) {
-                        $pdf = Storage::get($this->path);
-
-                        Mail::to($user->email)->send(new EmailCertificado($user, $this->cargo, $evento->nome, $pdf));
-
-                        return true;
-                    }
-
-                }
-                return false;
-            },
-            $decaySeconds
-        );
-
-        if (!$funcionou) {
-            $wait = RateLimiter::availableIn($key);
-            $this->release($wait > 0 ? $wait : 10);
+        if ($this->semAnexo) {
+            $link = route('certificado.view', urlencode($this->validacaoHash));
+            Mail::to($user->email)->send(new EmailCertificadoSemAnexo($user, $this->cargo, $evento->nome, $link));
+        } else {
+            if (! Storage::disk('local')->exists($this->path)) {
+                throw new RuntimeException('Arquivo do certificado não encontrado.');
+            }
+            $pdf = Storage::disk('local')->get($this->path);
+            Mail::to($user->email)->send(new EmailCertificado($user, $this->cargo, $evento->nome, $pdf));
         }
     }
 
+    public function middleware(): array
+    {
+        return [new RitmoCertificados];
+    }
     public function failed(Throwable $exception)
     {
         Log::error("EnviarCertificadoJob failed user={$this->destinatarioId}: {$exception->getMessage()}");

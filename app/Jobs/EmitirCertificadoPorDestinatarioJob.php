@@ -77,7 +77,7 @@ class EmitirCertificadoPorDestinatarioJob implements ShouldQueue
 
         $pdf = Pdf::loadView('coordenador.certificado.certificado_preenchivel', [
             'texto' => $certificado->texto,
-            'qrcode' => base64_encode(QrCode::generate($this->validacaoHash)),
+            'qrcode' => base64_encode(QrCode::color(106, 63, 89)->backgroundColor(255, 245, 227, 0)->generate($this->validacaoHash)),
             'validacao' => $this->validacaoHash,
             'certificado' => $certificado,
             'user' => $user,
@@ -112,8 +112,7 @@ class EmitirCertificadoPorDestinatarioJob implements ShouldQueue
             $this->fail(new RuntimeException("Falha na criação do pdf do user: {$this->destinatarioId}"));
         }
 
-        EnviarCertificadoJob::dispatch($this->destinatarioId, $this->cargo, $this->certificadoId, $this->evento_id, $path)
-            ->onQueue('envio_emails_certificados');
+        EnviarCertificadoJob::dispatch($this->destinatarioId, $this->cargo, $this->certificadoId, $this->evento_id, $path, $this->semAnexo, $this->validacaoHash);
 
     }
 
