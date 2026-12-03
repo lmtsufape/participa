@@ -267,7 +267,8 @@
                 left: {{$medida->x}}px;
                 font-size: {{$medida->fontSize}}px;
                 top: {{$medida->y}}px;
-                width: {{$medida->largura}}px;">
+                width: {{$medida->largura}}px;
+                color: #6A3F59;">
                 <strong>Código para validação do certificado: </strong><br>
                 {{$validacao}}
             </p>

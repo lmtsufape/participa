@@ -38,15 +38,18 @@ class EmailCertificado extends Mailable
      */
     public function build()
     {
+        // O job lê os bytes do arquivo; a emissão direta fornece o objeto DomPDF.
+        $conteudoPdf = is_string($this->pdf) ? $this->pdf : $this->pdf->output();
+
         return $this
             ->subject(config('app.name').' - Certificado')
-            ->markdown('emails.emailEnviarCertificado')
+            ->view('emails.emailEnviarCertificado')
             ->with([
                 'user' => $this->user,
                 'cargo' => $this->cargo,
                 'evento' => $this->nomeEvento,
             ])
-            ->attachData($this->pdf->output(), 'Certificado.pdf', [
+            ->attachData($conteudoPdf, 'Certificado.pdf', [
                 'mime' => 'application/pdf',
             ]);
     }

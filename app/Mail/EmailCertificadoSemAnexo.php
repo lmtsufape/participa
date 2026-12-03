@@ -40,7 +40,7 @@ class EmailCertificadoSemAnexo extends Mailable
     {
         return $this
             ->subject(config('app.name').' - Certificado')
-            ->markdown('emails.emailEnviarCertificadoSemAnexo')
+            ->view('emails.emailEnviarCertificadoSemAnexo')
             ->with([
                 'user' => $this->user,
                 'cargo' => $this->cargo,
