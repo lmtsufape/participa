@@ -334,6 +334,7 @@ Route::group(['middleware' => ['auth', 'verified', 'isTemp']], function () {
             Route::post('certificados/cadastrarmedida', [CertificadoController::class, 'salvarMedida'])->name('cadastrarmedida');
             Route::get('certificados/cadastrarCertificado', [CertificadoController::class, 'create'])->name('cadastrarCertificado');
             Route::get('certificados/listarEmissoes/{certificado}', [CertificadoController::class, 'listarEmissoes'])->name('listarEmissoes');
+            Route::delete('certificados/{certificado}/emissoes/selecionadas', [CertificadoController::class, 'deletarEmissoesSelecionadas'])->name('deletar.emissoes.selecionadas');
             Route::get('certificados/{id}/modelo', [CertificadoController::class, 'modelo'])->name('modeloCertificado');
             Route::get('certificados/{id}/editarCertificado', [CertificadoController::class, 'edit'])->name('editarCertificado');
             Route::get('certificados/emitir', [CertificadoController::class, 'emitir'])->name('emitirCertificado');
