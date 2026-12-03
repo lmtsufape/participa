@@ -687,17 +687,23 @@ class CertificadoController extends Controller
         $TIPO_CREDENCIADO = 11;
 
         if ($destinatarioTipo == $TIPO_CREDENCIADO) {
+            $selecionados = $request->validate([
+                'destinatarios' => ['required', 'array', 'min:1'],
+                'destinatarios.*' => ['required', 'integer', 'min:1'],
+            ])['destinatarios'];
 
             $destinatariosIds = Inscricao::where('evento_id', $evento->id)
+                                        ->whereIn('user_id', $selecionados)
                                         ->where('finalizada', true)
                                         ->where('is_presente', true)
+                                        ->distinct()
                                         ->pluck('user_id')
                                         ->toArray();
 
             $numDestinatarios = count($destinatariosIds);
 
             if ($numDestinatarios === 0) {
-                return redirect()->back()->with('error', 'Nenhum credenciado encontrado para emissão.');
+                return redirect()->back()->with('error', 'Nenhum dos selecionados possui inscrição confirmada e presença marcada neste evento.');
             }
 
             foreach ($destinatariosIds as $destinatario_id) {
@@ -867,6 +873,7 @@ class CertificadoController extends Controller
     public function listarEmissoes(Certificado $certificado)
     {
         $evento = $certificado->evento;
+        $this->authorize('isCoordenadorOrCoordenadorDaComissaoOrganizadora', $evento);
         $usuarios = $certificado->usuarios;
         $comissao = null;
         $palestras = null;
@@ -1183,6 +1190,22 @@ class CertificadoController extends Controller
             ['valido', '=', true],
         ])->first();
         return $this->gerar_pdf($certificado_user);
+    }
+
+    public function deletarEmissoesSelecionadas(Request $request, Certificado $certificado)
+    {
+        $this->authorize('isCoordenadorOrCoordenadorDaComissaoOrganizadora', $certificado->evento);
+        $dados = $request->validate([
+            'emissoes' => ['required', 'array', 'min:1'],
+            'emissoes.*' => ['required', 'integer', 'min:1', 'distinct'],
+        ]);
+        $quantidade = DB::table('certificado_user')
+            ->where('certificado_id', $certificado->id)
+            ->whereIn('id', $dados['emissoes'])
+            ->delete();
+
+        return redirect()->route('coord.listarEmissoes', $certificado->id)
+            ->with('message', "{$quantidade} emissão(ões) excluída(s). Os códigos correspondentes não são mais válidos.");
     }
 
     public function deletarEmissao(Request $request)

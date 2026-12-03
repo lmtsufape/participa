@@ -43,9 +43,36 @@
                 @if ($usuarios->count() == 0)
                     <h5>Nenhum certificado emitido</h5>
                 @else
+                    <form id="excluir-emissoes" method="POST" action="{{ route('coord.deletar.emissoes.selecionadas', $certificado->id) }}">
+                        @csrf
+                        @method('DELETE')
+                    </form>
+                    <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
+                        <label class="mb-0"><input type="checkbox" id="selecionar-emissoes"> Selecionar todos</label>
+                        <span id="quantidade-emissoes" aria-live="polite">0 selecionadas</span>
+                        <button type="button" id="abrir-exclusao-emissoes" class="btn btn-outline-danger" disabled data-bs-toggle="modal" data-bs-target="#confirmar-exclusao-emissoes">Excluir selecionadas</button>
+                    </div>
+                    <div class="modal fade" id="confirmar-exclusao-emissoes" tabindex="-1" aria-labelledby="titulo-exclusao-emissoes" aria-hidden="true">
+                        <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+                            <div class="modal-header" style="background-color:#114048;color:white;">
+                                <h5 class="modal-title" id="titulo-exclusao-emissoes">Excluir emissões selecionadas</h5>
+                                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                            </div>
+                            <div class="modal-body">
+                                <p>Confirma a exclusão de <strong id="total-exclusao-emissoes">0</strong> emissão(ões) do certificado <strong>{{ $certificado->nome }}</strong>?</p>
+                                <p>Esta ação é definitiva. Os códigos dessas emissões deixarão de ser válidos. O modelo do certificado será preservado.</p>
+                                <p class="mb-0">E-mails já enviados não podem ser recolhidos. Esta exclusão não cancela tarefas pendentes na fila; interrompa e remova o lote indevido antes de retomar o processamento.</p>
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                                <button type="submit" form="excluir-emissoes" class="btn btn-danger">Confirmar exclusão</button>
+                            </div>
+                        </div></div>
+                    </div>
                     <table class="table table-hover table-responsive-lg table-sm table-striped">
                         <thead>
                             <tr>
+                                <th scope="col">Selecionar</th>
                                 <th scope="col">
                                     Nome
                                 </th>
@@ -86,6 +113,7 @@
                         <tbody>
                             @foreach ($usuarios as $i => $usuario)
                                 <tr>
+                                    <td><input class="selecao-emissao" type="checkbox" name="emissoes[]" value="{{ $usuario->pivot->id }}" form="excluir-emissoes" aria-label="Selecionar emissão de {{ $usuario->name ?? $usuario->nome }}"></td>
                                     <td>
                                         @if ($certificado->tipo == $tipos['expositor'])
                                             {{ $usuario->nome }}
@@ -202,6 +230,25 @@
 @section('javascript')
 @parent
 <script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const todos = document.getElementById('selecionar-emissoes');
+        if (!todos) return;
+        const caixas = Array.from(document.querySelectorAll('.selecao-emissao'));
+        function atualizar() {
+            const total = caixas.filter(caixa => caixa.checked).length;
+            document.getElementById('quantidade-emissoes').textContent = total + ' selecionadas';
+            document.getElementById('total-exclusao-emissoes').textContent = total;
+            document.getElementById('abrir-exclusao-emissoes').disabled = total === 0;
+            todos.checked = total === caixas.length && total > 0;
+            todos.indeterminate = total > 0 && total < caixas.length;
+        }
+        todos.addEventListener('change', function () {
+            caixas.forEach(caixa => caixa.checked = todos.checked);
+            atualizar();
+        });
+        caixas.forEach(caixa => caixa.addEventListener('change', atualizar));
+        atualizar();
+    });
     function marcarCheckboxes() {
         $(".trabalhos").prop('checked', $('#selectAllCheckboxes').is(":checked"));
     }
