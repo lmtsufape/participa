@@ -333,6 +333,7 @@ Route::group(['middleware' => ['auth', 'verified', 'isTemp']], function () {
             //Certificados
             Route::post('certificados/cadastrarmedida', [CertificadoController::class, 'salvarMedida'])->name('cadastrarmedida');
             Route::get('certificados/cadastrarCertificado', [CertificadoController::class, 'create'])->name('cadastrarCertificado');
+            Route::get('certificados/{certificado}/acompanhamento', [\App\Http\Controllers\Submissao\AcompanhamentoCertificadoController::class, '__invoke'])->name('acompanharCertificados');
             Route::get('certificados/listarEmissoes/{certificado}', [CertificadoController::class, 'listarEmissoes'])->name('listarEmissoes');
             Route::delete('certificados/{certificado}/emissoes/selecionadas', [CertificadoController::class, 'deletarEmissoesSelecionadas'])->name('deletar.emissoes.selecionadas');
             Route::get('certificados/{id}/modelo', [CertificadoController::class, 'modelo'])->name('modeloCertificado');

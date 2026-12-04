@@ -2,6 +2,8 @@
 
 namespace App\Jobs;
 
+use App\Services\AcompanhamentoCertificados as Monitor;
+
 use App\Mail\EmailCertificado;
 use App\Mail\EmailCertificadoSemAnexo;
 use App\Models\Submissao\Evento;
@@ -22,6 +24,8 @@ use Throwable;
 class EnviarCertificadoJob implements ShouldQueue, ShouldBeUnique
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    public $acompanhamentoId = null;
+
     public $tries = 0;
     public $maxExceptions = 3;
     public $backoff = 60;
@@ -39,8 +43,9 @@ class EnviarCertificadoJob implements ShouldQueue, ShouldBeUnique
     /**
      * Create a new job instance.
      */
-    public function __construct($destinatarioId, $cargo, $certificadoId, $evento_id, $path, $semAnexo = false, $validacaoHash = null)
+    public function __construct($destinatarioId, $cargo, $certificadoId, $evento_id, $path, $semAnexo = false, $validacaoHash = null, $acompanhamentoId = null)
     {
+        $this->acompanhamentoId = $acompanhamentoId;
         $this->destinatarioId = $destinatarioId;
         $this->cargo = $cargo;
         $this->evento_id = $evento_id;
@@ -93,16 +98,17 @@ class EnviarCertificadoJob implements ShouldQueue, ShouldBeUnique
 
     public function middleware(): array
     {
-        return [new RitmoCertificados];
+        return [new RitmoCertificados, new \App\Jobs\Middleware\AcompanharEnvioCertificado];
     }
     public function failed(Throwable $exception)
     {
+        Monitor::falha($this->acompanhamentoId, 'envio');
         Log::error("EnviarCertificadoJob failed user={$this->destinatarioId}: {$exception->getMessage()}");
     }
 
     public function uniqueId(): string
     {
-        return "certificado-{$this->certificadoId}-destinatario-{$this->destinatarioId}";
+        return ($this->acompanhamentoId ? "monitor-{$this->acompanhamentoId}-" : '')."certificado-{$this->certificadoId}-destinatario-{$this->destinatarioId}";
     }
 
 }

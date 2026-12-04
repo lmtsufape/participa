@@ -2,6 +2,8 @@
 
 namespace App\Jobs;
 
+use App\Services\AcompanhamentoCertificados as Monitor;
+
 use App\Models\Submissao\Certificado;
 use App\Models\Submissao\Evento;
 use App\Models\Users\User;
@@ -37,6 +39,8 @@ class EmitirCertificadoPorDestinatarioJob implements ShouldQueue
     public $cargo;
 
 
+    public $acompanhamentoId = null;
+
     public $tries = 3;
 
     /**
@@ -44,8 +48,9 @@ class EmitirCertificadoPorDestinatarioJob implements ShouldQueue
      *
      * @return void
      */
-    public function __construct($destinatarioId, $cargo,  $certificadoId, $evento_id, $semAnexo, $trabalhoId = null)
+    public function __construct($destinatarioId, $cargo,  $certificadoId, $evento_id, $semAnexo, $trabalhoId = null, $acompanhamentoId = null)
     {
+        $this->acompanhamentoId = $acompanhamentoId;
         $this->destinatarioId = $destinatarioId;
         $this->certificadoId = $certificadoId;
         $this->evento_id = $evento_id;
@@ -61,6 +66,7 @@ class EmitirCertificadoPorDestinatarioJob implements ShouldQueue
      */
     public function handle()
     {
+        Monitor::atualizar($this->acompanhamentoId, ['geracao' => 'gerando', 'erro' => null]);
         if (function_exists('set_time_limit')) {
             set_time_limit(0); // 0 = ilimitado
         }
@@ -71,8 +77,8 @@ class EmitirCertificadoPorDestinatarioJob implements ShouldQueue
         $user = User::find($this->destinatarioId);
         $evento = Evento::find($this->evento_id);
 
-        if (!$certificado || !$user) {
-            return;
+        if (!$certificado || !$user || !$evento) {
+            throw new RuntimeException('Destinatário, evento ou modelo não encontrado.');
         }
 
         $pdf = Pdf::loadView('coordenador.certificado.certificado_preenchivel', [
@@ -112,13 +118,16 @@ class EmitirCertificadoPorDestinatarioJob implements ShouldQueue
             $this->fail(new RuntimeException("Falha na criação do pdf do user: {$this->destinatarioId}"));
         }
 
-        EnviarCertificadoJob::dispatch($this->destinatarioId, $this->cargo, $this->certificadoId, $this->evento_id, $path, $this->semAnexo, $this->validacaoHash);
+        if (! Storage::disk('local')->exists($path)) throw new RuntimeException('PDF não foi salvo.');
+        Monitor::atualizar($this->acompanhamentoId, ['geracao' => 'gerado', 'gerado_em' => now()]);
+        EnviarCertificadoJob::dispatch($this->destinatarioId, $this->cargo, $this->certificadoId, $this->evento_id, $path, $this->semAnexo, $this->validacaoHash, $this->acompanhamentoId);
 
     }
 
 
     public function failed(Throwable $exception)
     {
+        Monitor::falha($this->acompanhamentoId, 'geracao');
         Log::error("EmitirCertificadoPorDestinatarioJob failed: {$exception->getMessage()}");
     }
 }
