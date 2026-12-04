@@ -2,6 +2,8 @@
 
 namespace App\Jobs;
 
+use App\Services\AcompanhamentoCertificados as Monitor;
+
 use App\Jobs\Middleware\RitmoCertificados;
 use App\Mail\EmailCertificado;
 use Illuminate\Bus\Queueable;
@@ -15,14 +17,17 @@ class EnviarEmailCertificadoJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
+    public $acompanhamentoId = null;
+
     public $tries = 0;
     public $maxExceptions = 3;
     public $timeout = 60;
     public $backoff = 60;
     public $conteudoPdf;
 
-    public function __construct(public string $email, public $mensagem)
+    public function __construct(public string $email, public $mensagem, $acompanhamentoId = null)
     {
+        $this->acompanhamentoId = $acompanhamentoId;
         if ($mensagem instanceof EmailCertificado) {
             $pdf = $mensagem->pdf;
             // Evita serializar o DomPDF e bytes binários no payload JSON da fila.
@@ -31,9 +36,14 @@ class EnviarEmailCertificadoJob implements ShouldQueue
         }
     }
 
+    public function failed(\Throwable $exception): void
+    {
+        Monitor::falha($this->acompanhamentoId, 'envio');
+    }
+
     public function middleware(): array
     {
-        return [new RitmoCertificados];
+        return [new RitmoCertificados, new \App\Jobs\Middleware\AcompanharEnvioCertificado];
     }
 
     public function handle(): void

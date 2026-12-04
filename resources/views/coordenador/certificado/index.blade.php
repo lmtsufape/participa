@@ -71,6 +71,9 @@
                                     <img src="{{asset('img/icons/list.svg')}}" alt="Listar certificados emitidos" style="width: 16px; height: 16px; margin-right: 8px; filter: brightness(0);">Listar certificados emitidos
                                 </a>
                             </div>
+                            @can('isCoordenadorOrCoordenadorDaComissaoOrganizadora', $evento)
+                            <div><a href="{{ route('coord.acompanharCertificados', $certificado) }}"><img src="{{ asset('img/icons/list.svg') }}" alt="" style="width: 16px; height: 16px; margin-right: 8px;">Acompanhar geração e envios</a></div>
+                            @endcan
                             <div>
                                 <a data-bs-toggle="modal" data-bs-target="#modalStaticDeletarCertificado_{{$certificado->id}}" style="color: red; cursor: pointer;">
                                     <img src="{{asset('img/icons/trash-alt-regular.svg')}}" alt="Deletar certificado" style="width: 16px; height: 16px; margin-right: 8px; filter: brightness(0);">Deletar certificado

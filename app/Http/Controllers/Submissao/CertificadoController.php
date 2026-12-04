@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Submissao;
 
+use App\Services\AcompanhamentoCertificados as Monitor;
+
 use App\Http\Controllers\Controller;
 use App\Http\Requests\CertificadoRequest;
 use App\Http\Requests\UpdateCertificadoRequest;
@@ -666,11 +668,11 @@ class CertificadoController extends Controller
         if (in_array(config('cache.default'), ['array', 'null'], true)) {
             return back()->with('error', 'Configure um cache persistente para controlar o intervalo dos certificados.');
         }
-        $request->validate(['certificado' => 'required']);
+        $request->validate(['certificado' => 'required', 'destinatario' => 'required|integer|between:1,11']);
 
         $evento = Evento::find($request->eventoId);
         $this->authorize('isCoordenadorOrCoordenadorDaComissaoOrganizadora', $evento);
-        $certificado = Certificado::find($request->certificado);
+        $certificado = Certificado::where('evento_id', $evento->id)->findOrFail($request->certificado);
 
         if ($certificado->medidas->count() == 0) {
             return redirect()->back()->with('error', 'Atualize o modelo do certificado antes de realizar emissões');
@@ -706,7 +708,9 @@ class CertificadoController extends Controller
                 return redirect()->back()->with('error', 'Nenhum dos selecionados possui inscrição confirmada e presença marcada neste evento.');
             }
 
-            foreach ($destinatariosIds as $destinatario_id) {
+            $registros = Monitor::iniciar($certificado->id, $destinatariosIds);
+            foreach ($destinatariosIds as $i => $destinatario_id) {
+                try {
 
                 EmitirCertificadoPorDestinatarioJob::dispatch(
                     $destinatario_id,
@@ -714,7 +718,13 @@ class CertificadoController extends Controller
                     $certificado->id,
                     $evento->id,
                     $semAnexo,
+                    null,
+                    $registros[$i],
                 );
+                } catch (\Throwable $e) {
+                    Monitor::falha($registros[$i], 'geracao');
+                    report($e);
+                }
             }
 
             return redirect()->route('coord.emitirCertificado', ['eventoId' => $evento->id])
@@ -735,9 +745,12 @@ class CertificadoController extends Controller
             if ($request->has('tipo_comissao_id')) $comissaoId = $request->tipo_comissao_id;
             if ($request->has('atividades')) $atividadeIds = $request->atividades;
 
+            $registros = Monitor::iniciar($certificado->id, $destinatariosIds, (int) $destinatarioTipo === 6);
             switch ($destinatarioTipo) {
                 case Certificado::TIPO_ENUM['apresentador']:
                     foreach ($destinatariosIds as $i => $destinarioId) {
+                        try {
+                        Monitor::atualizar($registros[$i], ['geracao' => 'gerando']);
                         $validacao = $validacoes[$i];
                         $url_validacao_direta = route('certificado.view', ['hash' => urlencode($validacao)], true);
                         $qrcode = base64_encode(QrCode::color(106, 63, 89)->backgroundColor(255, 245, 227, 0)->generate($url_validacao_direta));
@@ -747,7 +760,7 @@ class CertificadoController extends Controller
                         $user = User::find($destinarioId);
                         
                         if (empty($user) || empty($user->email)) {
-                            continue;
+                            throw new \RuntimeException('Destinatário sem e-mail.');
                         }
                         
                         $trabalho = Trabalho::find($trabalhoIds[$i]);
@@ -760,10 +773,14 @@ class CertificadoController extends Controller
                         }
                         if ($semAnexo) {
                             $link = route('certificado.view', urlencode($validacao));
-                            EnviarEmailCertificadoJob::dispatch($user->email, new EmailCertificadoSemAnexo($user, 'apresentador de trabalho', $evento->nome, $link));
+                            $this->agendarEmailCertificado($registros[$i], $user->email, new EmailCertificadoSemAnexo($user, 'apresentador de trabalho', $evento->nome, $link));
                         } else {
                             $pdf = Pdf::loadView('coordenador.certificado.certificado_preenchivel', ['texto' => $texto, 'qrcode' => $qrcode, 'validacao' => $validacao, 'certificado' => $certificado, 'user' => $user, 'trabalho' => $trabalho, 'coautores' => $coautores, 'cargo' => 'Apresentador', 'evento' => $evento, 'dataHoje' => $certificado->data->isoFormat('LL'), 'now' => now()->isoFormat('LL')])->setPaper('a4', 'landscape');
-                            EnviarEmailCertificadoJob::dispatch($user->email, new EmailCertificado($user, 'apresentador de trabalho', $evento->nome, $pdf));
+                            $this->agendarEmailCertificado($registros[$i], $user->email, new EmailCertificado($user, 'apresentador de trabalho', $evento->nome, $pdf));
+                        }
+                        } catch (\Throwable $e) {
+                            Monitor::falha($registros[$i], 'geracao');
+                            report($e);
                         }
                     }
                     break;
@@ -784,6 +801,8 @@ class CertificadoController extends Controller
                     $cargo_label = $cargoLabels[$destinatarioTipo] ?? 'usuário';
 
                     foreach ($destinatariosIds as $i => $destinarioId) {
+                        try {
+                        Monitor::atualizar($registros[$i], ['geracao' => 'gerando']);
                         $validacao = $validacoes[$i];
                         $url_validacao_direta = route('certificado.view', ['hash' => urlencode($validacao)], true);
                         $qrcode = base64_encode(QrCode::color(106, 63, 89)->backgroundColor(255, 245, 227, 0)->generate($url_validacao_direta));
@@ -793,7 +812,7 @@ class CertificadoController extends Controller
 
                         if ($semAnexo) {
                             $link = route('certificado.view', urlencode($validacao));
-                            EnviarEmailCertificadoJob::dispatch($user->email, new EmailCertificadoSemAnexo($user, $cargo_label, $evento->nome, $link));
+                            $this->agendarEmailCertificado($registros[$i], $user->email, new EmailCertificadoSemAnexo($user, $cargo_label, $evento->nome, $link));
                         } else {
                             $pdf = Pdf::loadView('coordenador.certificado.certificado_preenchivel', [
                                 'texto' => $texto,
@@ -806,12 +825,18 @@ class CertificadoController extends Controller
                                 'dataHoje' => $certificado->data->isoFormat('LL'),
                                 'now' => now()->isoFormat('LL')
                             ])->setPaper('a4', 'landscape');
-                            EnviarEmailCertificadoJob::dispatch($user->email, new EmailCertificado($user, $cargo_label, $evento->nome, $pdf));
+                            $this->agendarEmailCertificado($registros[$i], $user->email, new EmailCertificado($user, $cargo_label, $evento->nome, $pdf));
+                        }
+                        } catch (\Throwable $e) {
+                            Monitor::falha($registros[$i], 'geracao');
+                            report($e);
                         }
                     }
                     break;
                 case Certificado::TIPO_ENUM['expositor']:
                     foreach ($destinatariosIds as $i => $destinarioId) {
+                        try {
+                        Monitor::atualizar($registros[$i], ['geracao' => 'gerando']);
                         $validacao = $validacoes[$i];
                         $url_validacao_direta = route('certificado.view', ['hash' => urlencode($validacao)], true);
                         $qrcode = base64_encode(QrCode::color(106, 63, 89)->backgroundColor(255, 245, 227, 0)->generate($url_validacao_direta));
@@ -821,15 +846,21 @@ class CertificadoController extends Controller
                         $texto = $certificado->texto;
                         if ($semAnexo) {
                             $link = route('certificado.view', urlencode($validacao));
-                            EnviarEmailCertificadoJob::dispatch($user->email, new EmailCertificadoSemAnexo($user, 'palestrante', $evento->nome, $link));
+                            $this->agendarEmailCertificado($registros[$i], $user->email, new EmailCertificadoSemAnexo($user, 'palestrante', $evento->nome, $link));
                         } else {
                             $pdf = Pdf::loadView('coordenador.certificado.certificado_preenchivel', ['texto' => $texto, 'qrcode' => $qrcode, 'validacao' => $validacao, 'certificado' => $certificado, 'user' => $user, 'palestra' => $palestra, 'cargo' => 'Expositor', 'evento' => $evento, 'dataHoje' => $certificado->data->isoFormat('LL'), 'now' => now()->isoFormat('LL')])->setPaper('a4', 'landscape');
-                            EnviarEmailCertificadoJob::dispatch($user->email, new EmailCertificado($user, 'palestrante', $evento->nome, $pdf));
+                            $this->agendarEmailCertificado($registros[$i], $user->email, new EmailCertificado($user, 'palestrante', $evento->nome, $pdf));
+                        }
+                        } catch (\Throwable $e) {
+                            Monitor::falha($registros[$i], 'geracao');
+                            report($e);
                         }
                     }
                     break;
                 case Certificado::TIPO_ENUM['outras_comissoes']:
                     foreach ($destinatariosIds as $i => $destinarioId) {
+                        try {
+                        Monitor::atualizar($registros[$i], ['geracao' => 'gerando']);
                         $validacao = $validacoes[$i];
                         $url_validacao_direta = route('certificado.view', ['hash' => urlencode($validacao)], true);
                         $qrcode = base64_encode(QrCode::color(106, 63, 89)->backgroundColor(255, 245, 227, 0)->generate($url_validacao_direta));
@@ -839,15 +870,21 @@ class CertificadoController extends Controller
                         $texto = $certificado->texto;
                         if ($semAnexo) {
                             $link = route('certificado.view', urlencode($validacao));
-                            EnviarEmailCertificadoJob::dispatch($user->email, new EmailCertificadoSemAnexo($user, "membro da comissão {$comissao->nome}", $evento->nome, $link));
+                            $this->agendarEmailCertificado($registros[$i], $user->email, new EmailCertificadoSemAnexo($user, "membro da comissão {$comissao->nome}", $evento->nome, $link));
                         } else {
                             $pdf = Pdf::loadView('coordenador.certificado.certificado_preenchivel', ['texto' => $texto, 'qrcode' => $qrcode, 'validacao' => $validacao, 'certificado' => $certificado, 'user' => $user, 'cargo' => "membro da comissão {$comissao->nome}", 'evento' => $evento, 'comissao' => $comissao, 'dataHoje' => $certificado->data->isoFormat('LL'), 'now' => now()->isoFormat('LL')])->setPaper('a4', 'landscape');
-                            EnviarEmailCertificadoJob::dispatch($user->email, new EmailCertificado($user, "membro da comissão {$comissao->nome}", $evento->nome, $pdf));
+                            $this->agendarEmailCertificado($registros[$i], $user->email, new EmailCertificado($user, "membro da comissão {$comissao->nome}", $evento->nome, $pdf));
+                        }
+                        } catch (\Throwable $e) {
+                            Monitor::falha($registros[$i], 'geracao');
+                            report($e);
                         }
                     }
                     break;
                 case Certificado::TIPO_ENUM['inscrito_atividade']:
                     foreach ($destinatariosIds as $i => $destinarioId) {
+                        try {
+                        Monitor::atualizar($registros[$i], ['geracao' => 'gerando']);
                         $validacao = $validacoes[$i];
                         $url_validacao_direta = route('certificado.view', ['hash' => urlencode($validacao)], true);
                         $qrcode = base64_encode(QrCode::color(106, 63, 89)->backgroundColor(255, 245, 227, 0)->generate($url_validacao_direta));
@@ -857,17 +894,29 @@ class CertificadoController extends Controller
                         $texto = $certificado->texto;
                         if ($semAnexo) {
                             $link = route('certificado.view', urlencode($validacao));
-                            EnviarEmailCertificadoJob::dispatch($user->email, new EmailCertificadoSemAnexo($user, "inscrito na atividade {$atividade->titulo}", $evento->nome, $link));
+                            $this->agendarEmailCertificado($registros[$i], $user->email, new EmailCertificadoSemAnexo($user, "inscrito na atividade {$atividade->titulo}", $evento->nome, $link));
                         } else {
                             $pdf = Pdf::loadView('coordenador.certificado.certificado_preenchivel', ['texto' => $texto, 'qrcode' => $qrcode, 'validacao' => $validacao, 'certificado' => $certificado, 'user' => $user, 'cargo' => "inscrito na atividade {$atividade->titulo}", 'evento' => $evento, 'atividade' => $atividade, 'dataHoje' => $certificado->data->isoFormat('LL'), 'now' => now()->isoFormat('LL')])->setPaper('a4', 'landscape');
-                            EnviarEmailCertificadoJob::dispatch($user->email, new EmailCertificado($user, "inscrito na atividade {$atividade->titulo}", $evento->nome, $pdf));
+                            $this->agendarEmailCertificado($registros[$i], $user->email, new EmailCertificado($user, "inscrito na atividade {$atividade->titulo}", $evento->nome, $pdf));
+                        }
+                        } catch (\Throwable $e) {
+                            Monitor::falha($registros[$i], 'geracao');
+                            report($e);
                         }
                     }
                     break;
             }
 
-            return redirect(route('coord.emitirCertificado', ['eventoId' => $evento->id]))->with(['success' => 'Envios de certificados agendados. Serão enviados até 10 por minuto, com intervalo entre as mensagens.']);
+            return redirect(route('coord.emitirCertificado', ['eventoId' => $evento->id]))->with(['success' => 'Solicitação processada. Consulte o acompanhamento do modelo para verificar os envios e eventuais falhas. Serão enviados até 10 por minuto, com intervalo entre as mensagens.']);
         }
+    }
+
+    private function agendarEmailCertificado($id, $email, $mensagem): void
+    {
+        if (empty($email)) throw new \RuntimeException('Destinatário sem e-mail.');
+        $job = new EnviarEmailCertificadoJob($email, $mensagem, $id);
+        Monitor::atualizar($id, ['geracao' => 'gerado', 'gerado_em' => now()]);
+        dispatch($job);
     }
 
     public function listarEmissoes(Certificado $certificado)
