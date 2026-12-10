@@ -48,7 +48,7 @@ class EmailCertificadoSemAnexo extends Mailable implements ShouldQueue
     public function build()
     {
         $hash = Hash::make($this->user->id);
-        $this->link = route('certificado.view', urlencode($hash));
+        $this->link = route('verCertificado', ['certificadoId' => $this->certificado->id, 'destinatarioId' => $this->user->id, 'trabalhoId' => $this->certificado->tipo]);
 
         switch ($this->request_destinatario) {
             case TipoCertificado::Apresentador:

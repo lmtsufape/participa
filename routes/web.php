@@ -90,7 +90,6 @@ Route::middleware(Setlocale::class)->group(function () {
     Route::view('/aviso-de-privacidade', 'avisodeprivacidade')->name('aviso.de.privacidade');
     Route::get('/evento/busca', [EventoController::class, 'buscaLivre'])->name('busca.eventos');
     Route::get('/evento/buscar-livre', [EventoController::class, 'buscaLivreAjax'])->name('busca.livre.ajax');
-    Route::get('certificados/{certificadoId}/ver-destinatario/{destinatarioId}/trabalho/{trabalhoId}', [CertificadoController::class, 'visualizar_certificado_emitido'])->name('verCertificado');
 
     Auth::routes(['verify' => true, 'register' => false]);
 
@@ -130,6 +129,8 @@ Route::middleware(Setlocale::class)->group(function () {
         Route::get('/home-user', [HomeController::class, 'index'])->name('home.user');
         Route::get('/participante',[UserController::class, 'areaParticipante'])->name('participante');
         Route::get('/comprovantes',[UserController::class, 'meusComprovantes'])->name('comprovantes');
+        Route::get('certificados/{certificadoId}/ver-destinatario/{destinatarioId}/trabalho/{trabalhoId}', [CertificadoController::class, 'visualizar_certificado_emitido'])->name('verCertificado');
+
         Route::namespace('Users')->group(function () {
 
             Route::get('meusCertificados', [UserController::class, 'meusCertificados'])->name('meusCertificados');

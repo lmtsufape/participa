@@ -355,8 +355,8 @@ class CertificadoController extends Controller
         $certificado = Certificado::withTrashed()
             ->where('id', $certificadoId)
             ->first();
-        if (auth()->check() && auth()->user()->id != $destinatarioId) {
-            return redirect()->back()->with('certificado', 'Você não possui autorização para ver este certificado');
+        if (auth()->user()->id != $destinatarioId) {
+            return redirect()->back()->with('error', 'Você não possui autorização para ver este certificado');
         }
         $evento = $certificado->evento;
 
@@ -1224,21 +1224,6 @@ class CertificadoController extends Controller
 
     public function validar(Request $request)
     {
-        $hash = $request->input('hash') ?: $request->route('hash');
-
-         if ($hash) {
-            $hash_decodificado = urldecode($hash);
-            $certificado_user = DB::table('certificado_user')->where([
-                ['validacao', '=', urldecode($hash)],
-                ['valido', '=', true],
-            ])->first();
-
-            if ($certificado_user) {
-                return $this->gerar_pdf($certificado_user);
-            } else {
-                return redirect()->route('validarCertificado')->withErrors(['hash' => 'Código de validação não encontrado ou inválido.'])->withInput(['hash' => $hash_url]);
-            }
-        }
 
         if ($request->tipo == 'cpf_evento') {
             return $this->validarCertificadoPorCpf($request);
@@ -1283,13 +1268,10 @@ class CertificadoController extends Controller
 
             $hash_form = trim($request->input('hash'));
 
-            $certificado_users = DB::table('certificado_user')
+            $certificado_user = DB::table('certificado_user')
                 ->where('valido', true)
-                ->get();
-
-            $certificado_user = $certificado_users->filter(function ($item) use ($hash_form) {
-                return Hash::check($hash_form, $item->validacao);
-            })->first();
+                ->where('validacao', $hash_form)
+                ->first();
 
             return $this->gerar_pdf($certificado_user);
         }
