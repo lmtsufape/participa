@@ -266,6 +266,11 @@
             stage.add(layer);
 
             medidas = @json($medidas);
+            const textoFormatado = document.createElement('div');
+            textoFormatado.innerHTML = @json($certificado->texto);
+            const estilosTexto = Array.from(textoFormatado.querySelectorAll('[style]'));
+            const corTexto = estilosTexto.find(el => el.style.color)?.style.color || 'black';
+            const fonteTexto = estilosTexto.find(el => el.style.fontFamily)?.style.fontFamily || 'Arial';
             medidaDescricao = medidas.find(m => m.tipo == 1);
 
             if(medidaDescricao === undefined){
@@ -277,6 +282,8 @@
                 y: parseInt(medidaDescricao.y),
                 width: parseInt(medidaDescricao.largura / 1.2),
                 fontSize: medidaDescricao.fontSize,
+                fill: corTexto,
+                fontFamily: fonteTexto,
                 text: '{!! html_entity_decode(json_encode(strip_tags($certificado->texto))) !!}',
                 draggable: true,
                 id: 'texto',
@@ -300,7 +307,9 @@
                 x: parseInt(medidaData.x),
                 y: parseInt(medidaData.y),
                 width: parseInt(medidaData.largura / 1.3),
-                fontSize: parseInt(medidaData.fontSize),
+                fontSize: descricao.fontSize(),
+                fill: corTexto,
+                fontFamily: fonteTexto,
                 text: localdata.replace(/[\n\r]/g,' ').replace('"', '').replace('"', ''),
                 draggable: true,
                 name: 'texto',
@@ -308,6 +317,11 @@
             });
             layer.add(local);
             applyTransformerLogic(local);
+            // A data acompanha o tamanho do texto; sua posição e largura continuam editáveis.
+            descricao.on('fontSizeChange', () => local.fontSize(descricao.fontSize()));
+            local.on('fontSizeChange', () => {
+                if (local.fontSize() !== descricao.fontSize()) local.fontSize(descricao.fontSize());
+            });
 
             let assinaturas = @json($certificado->assinaturas);
             let posicao_inicial_x;

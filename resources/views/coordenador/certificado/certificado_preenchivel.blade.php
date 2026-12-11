@@ -163,6 +163,10 @@
         if (preg_match('/font-family:\s*([^;"]+)/i', $texto, $matches)) {
             $fontf = trim($matches[1]);
         }
+        $corTexto = 'black';
+        if (preg_match('/(?:^|[;"\s])color\s*:\s*([^;"<>]+)/i', $texto, $matches)) {
+            $corTexto = trim($matches[1]);
+        }
     @endphp
     <body style="font-family: '{{$fontf}}'">
         @php
@@ -184,7 +188,8 @@
             </div>
             <div id="data" style="
                 left: {{$certificado->medidas->where("tipo", $tipos["data"])->first()->x}}px;
-                font-size: {{$certificado->medidas->where("tipo", $tipos["data"])->first()->fontSize}}px;
+                font-size: {{$certificado->medidas->where("tipo", $tipos["texto"])->first()->fontSize}}px;
+                color: {{ $corTexto }};
                 top: {{$certificado->medidas->where("tipo", $tipos["data"])->first()->y}}px;
                 width: {{$certificado->medidas->where("tipo", $tipos["data"])->first()->largura}}px;">
                 {{ $certificado->local }}, {{ $dataHoje }}
