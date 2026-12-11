@@ -17,7 +17,14 @@
                 <tr><td style="padding:30px 24px 12px;">
                     <h1 style="margin:0 0 24px;color:#3d93a9;font-size:28px;line-height:1.25;">Seu certificado está disponível!</h1>
                     <p style="margin:0 0 18px;font-size:17px;line-height:1.6;">Olá, <strong>{{ $user->name }}</strong>!</p>
-                    <p style="margin:0 0 24px;font-size:16px;line-height:1.7;">Agradecemos a sua contribuição como <strong>{{ $cargo }}</strong> no {{ $evento }}.</p>
+                    @php
+                        $cargoExibido = match (mb_strtolower(trim($cargo))) {
+                            'apresentador' => 'apresentador(a)',
+                            'apresentador de trabalho' => 'apresentador(a) de trabalho',
+                            default => $cargo,
+                        };
+                    @endphp
+                    <p style="margin:0 0 24px;font-size:16px;line-height:1.7;">Agradecemos a sua contribuição como <strong>{{ $cargoExibido }}</strong> no {{ $evento }}.</p>
                     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                         <tr><td style="padding:20px;background-color:#edf7f9;border-left:4px solid #f2a440;">
                             @if ($comAnexo)
