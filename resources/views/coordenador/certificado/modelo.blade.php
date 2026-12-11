@@ -266,22 +266,26 @@
             stage.add(layer);
 
             medidas = @json($medidas);
-            const textoFormatado = document.createElement('div');
-            textoFormatado.innerHTML = @json($certificado->texto);
-            const estilosTexto = Array.from(textoFormatado.querySelectorAll('[style]'));
-            const corTexto = estilosTexto.find(el => el.style.color)?.style.color || 'black';
-            const fonteTexto = estilosTexto.find(el => el.style.fontFamily)?.style.fontFamily || 'Arial';
+            const estiloTexto = @json(\App\Support\EstiloTextoCertificado::extrair($certificado->texto, (float) ($medidas->firstWhere('tipo', 1)->fontSize ?? 18)));
+            const corTexto = estiloTexto['color'];
+            const fonteTexto = estiloTexto['font-family'];
             medidaDescricao = medidas.find(m => m.tipo == 1);
 
             if(medidaDescricao === undefined){
                 medidaDescricao = {x: 50, y: 300, largura: 1000, fontSize: 18}
             }
+            const amostraFonte = document.createElement('span');
+            amostraFonte.style.cssText = 'position:absolute;visibility:hidden;';
+            amostraFonte.style.fontSize = estiloTexto['font-size'];
+            document.body.appendChild(amostraFonte);
+            const tamanhoTexto = parseFloat(getComputedStyle(amostraFonte).fontSize);
+            amostraFonte.remove();
 
             var descricao = new Konva.Text({
                 x: parseInt(medidaDescricao.x),
                 y: parseInt(medidaDescricao.y),
                 width: parseInt(medidaDescricao.largura / 1.2),
-                fontSize: medidaDescricao.fontSize,
+                fontSize: tamanhoTexto,
                 fill: corTexto,
                 fontFamily: fonteTexto,
                 text: '{!! html_entity_decode(json_encode(strip_tags($certificado->texto))) !!}',
