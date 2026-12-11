@@ -748,42 +748,21 @@ class CertificadoController extends Controller
             $registros = Monitor::iniciar($certificado->id, $destinatariosIds, (int) $destinatarioTipo === 6);
             switch ($destinatarioTipo) {
                 case Certificado::TIPO_ENUM['apresentador']:
+                    $agendados = 0;
                     foreach ($destinatariosIds as $i => $destinarioId) {
                         try {
-                        Monitor::atualizar($registros[$i], ['geracao' => 'gerando']);
-                        $validacao = $validacoes[$i];
-                        $url_validacao_direta = route('certificado.view', ['hash' => urlencode($validacao)], true);
-                        $qrcode = base64_encode(QrCode::color(106, 63, 89)->backgroundColor(255, 245, 227, 0)->generate($url_validacao_direta));
-
-                        $certificado->usuarios()->attach($destinarioId, ['validacao' => $validacao, 'trabalho_id' => $trabalhoIds[$i]]);
-
-                        $user = User::find($destinarioId);
-                        
-                        if (empty($user) || empty($user->email)) {
-                            throw new \RuntimeException('Destinatário sem e-mail.');
-                        }
-                        
-                        $trabalho = Trabalho::find($trabalhoIds[$i]);
-                        $coautores = $trabalho->coautors()->with('user')->get()->pluck('user.name')->join(', ', ' e ');
-                        $texto = $certificado->texto;
-                        if ($coautores != '') {
-                            $texto = preg_replace('/%MSG_COAUTORES=(.*?)%/', '$1', $texto);
-                        } else {
-                            $texto = preg_replace('/%MSG_COAUTORES=(.*?)%/', '', $texto);
-                        }
-                        if ($semAnexo) {
-                            $link = route('certificado.view', urlencode($validacao));
-                            $this->agendarEmailCertificado($registros[$i], $user->email, new EmailCertificadoSemAnexo($user, 'apresentador de trabalho', $evento->nome, $link));
-                        } else {
-                            $pdf = Pdf::loadView('coordenador.certificado.certificado_preenchivel', ['texto' => $texto, 'qrcode' => $qrcode, 'validacao' => $validacao, 'certificado' => $certificado, 'user' => $user, 'trabalho' => $trabalho, 'coautores' => $coautores, 'cargo' => 'Apresentador', 'evento' => $evento, 'dataHoje' => $certificado->data->isoFormat('LL'), 'now' => now()->isoFormat('LL')])->setPaper('a4', 'landscape');
-                            $this->agendarEmailCertificado($registros[$i], $user->email, new EmailCertificado($user, 'apresentador de trabalho', $evento->nome, $pdf));
-                        }
+                            \App\Jobs\GerarCertificadoApresentadorJob::dispatch(
+                                $certificado->id, $evento->id, $destinarioId, $trabalhoIds[$i],
+                                $semAnexo, $validacoes[$i], $registros[$i],
+                            );
+                            $agendados++;
                         } catch (\Throwable $e) {
                             Monitor::falha($registros[$i], 'geracao');
                             report($e);
                         }
                     }
-                    break;
+                    return redirect()->route('coord.emitirCertificado', ['eventoId' => $evento->id])
+                        ->with('success', "Emissão de {$agendados} de {$numDestinatarios} certificados selecionados agendada em segundo plano. Consulte o acompanhamento do modelo para verificar a geração, os envios e eventuais falhas. Serão enviados até 10 e-mails por minuto, com intervalo entre as mensagens.");
                 case Certificado::TIPO_ENUM['comissao_cientifica']:
                 case Certificado::TIPO_ENUM['comissao_organizadora']:
                 case Certificado::TIPO_ENUM['revisor']:
