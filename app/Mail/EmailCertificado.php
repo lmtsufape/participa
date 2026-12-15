@@ -42,7 +42,7 @@ class EmailCertificado extends Mailable
         $conteudoPdf = is_string($this->pdf) ? $this->pdf : $this->pdf->output();
 
         return $this
-            ->subject(config('app.name').' - Certificado')
+            ->subject('[ERRATA] Certificado do XV CBEE')
             ->view('emails.emailEnviarCertificado')
             ->with([
                 'user' => $this->user,
