@@ -24,8 +24,7 @@
                             default => $cargo,
                         };
                     @endphp
-                    <p style="margin:0 0 24px;font-size:16px;line-height:1.7;">Com finalidade de maior comprovação do seu certificado de participação e apresentação de trabalhos no nosso XV CBEE, atualizamos os certificados inserindo a data de emissão do documento. Portanto, pedimos que considere o e-mail mais atual como documento oficial comprobatório.</p>
-                    <p style="margin:0 0 24px;font-size:16px;line-height:1.7;">OBS.: o código de verificação do primeiro certificado enviado foi desativado por motivos de segurança. Certifique-se de baixar o anexo contido neste e-mail.</p>
+                    <p style="margin:0 0 24px;font-size:16px;line-height:1.7;">Agradecemos a sua contribuição como <strong>{{ $cargoExibido }}</strong> no {{ $evento }}.</p>
                     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                         <tr><td style="padding:20px;background-color:#edf7f9;border-left:4px solid #f2a440;">
                             @if ($comAnexo)
