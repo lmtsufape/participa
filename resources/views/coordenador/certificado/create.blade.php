@@ -124,6 +124,8 @@
                         <p style="display: none;" id="tagNOME_EVENTO">%NOME_EVENTO% para preencher o nome do evento</p>
                         <p style="display: none;" id="tagTITULO_PALESTRA">%TITULO_PALESTRA% para preencher o título da palestra do palestrante</p>
                         <p style="display: none;" id="tagNOME_COMISSAO">%NOME_COMISSAO% para preencher o nome da comissão</p>
+                        <p style="display: none;" id="tagDATA_ATIVIDADE">%DATA_ATIVIDADE% para preencher a primeira data da atividade por extenso (16 de novembro de 2026)</p>
+                        <p style="display: none;" id="tagTIPO_ATIVIDADE">%TIPO_ATIVIDADE% para preencher o tipo em minúsculas (minicurso, oficina)</p>
                         <p style="display: none;" id="tagNOME_ATIVIDADE">%NOME_ATIVIDADE% para preencher o nome da atividade</p>
                         <p style="display: none;" id="tagCARGA_HORARIA">%CARGA_HORARIA% para preencher a carga horária da atividade</p>
                         <p style="display: none;" id="tagCOAUTORES">%COAUTORES% para preencher o nome dos coautores</p>
@@ -252,7 +254,7 @@
             $("#tagTITULO_PALESTRA").hide();
             $("#tagNOME_COMISSAO").hide();
             $("#outrasComissoesDivSelect").hide();
-            $("#tagNOME_ATIVIDADE").hide();
+            $("#tagNOME_ATIVIDADE, #tagDATA_ATIVIDADE, #tagTIPO_ATIVIDADE").hide();
             $("#atividadeDivSelect").hide();
             $("#tagCARGA_HORARIA").hide();
         }
@@ -290,7 +292,7 @@
                 case '9':
                     esconderTags();
                     $("#tagCPF").show();
-                    $("#tagNOME_ATIVIDADE").show();
+                    $("#tagNOME_ATIVIDADE, #tagDATA_ATIVIDADE, #tagTIPO_ATIVIDADE").show();
                     $("#atividadeDivSelect").show();
                     $("#tagCARGA_HORARIA").show();
                     break;

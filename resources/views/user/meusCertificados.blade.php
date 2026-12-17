@@ -130,7 +130,7 @@
 
                                                                         @default
                                                                             <a class="text-reset d-flex justify-content-center"
-                                                                                href="{{ route('verCertificado', [$certificado->id, $usuario->id, 0]) }}"
+                                                                                href="{{ route('verCertificado', [$certificado->id, $usuario->id, $certificado->tipo == 9 ? $certificado->pivot->atividade_id : 0]) }}"
                                                                                 target="_blank"
                                                                                 rel="noopener noreferrer">
                                                                                 <i class="far fa-eye"></i>
