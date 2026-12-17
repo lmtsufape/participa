@@ -37,6 +37,21 @@ class Atividade extends Model
         return $this->hasMany('App\Models\Users\Convidado', 'atividade_id');
     }
 
+    public function preencherTagsCertificado(string $texto): string
+    {
+        if (str_contains($texto, '%DATA_ATIVIDADE%')) {
+            $data = $this->datasAtividade->pluck('data')->filter()->min();
+            $texto = str_replace('%DATA_ATIVIDADE%', $data
+                ? Carbon::parse($data)->locale('pt_BR')->isoFormat('D [de] MMMM [de] YYYY')
+                : '', $texto);
+        }
+        if (str_contains($texto, '%TIPO_ATIVIDADE%')) {
+            $texto = str_replace('%TIPO_ATIVIDADE%', e(mb_strtolower(trim($this->tipoAtividade?->descricao ?? ''), 'UTF-8')), $texto);
+        }
+
+        return $texto;
+    }
+
     public function datasAtividade()
     {
         return $this->hasMany('App\Models\Submissao\DatasAtividade', 'atividade_id');

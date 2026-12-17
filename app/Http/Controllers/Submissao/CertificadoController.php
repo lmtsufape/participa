@@ -684,7 +684,6 @@ class CertificadoController extends Controller
         $trabalhoIds = [];
         $palestraIds = [];
         $comissaoId = null;
-        $atividadeIds = [];
 
         $TIPO_CREDENCIADO = 11;
 
@@ -736,6 +735,34 @@ class CertificadoController extends Controller
             $destinatariosIds = $request->destinatarios;
             $numDestinatarios = count($destinatariosIds);
 
+            if ((int) $destinatarioTipo === Certificado::TIPO_ENUM['inscrito_atividade']) {
+                $dados = $request->validate([
+                    'destinatarios.*' => 'required|integer|min:1',
+                    'atividades' => ['required', 'array', 'size:'.$numDestinatarios],
+                    'atividades.*' => 'required|integer|min:1',
+                ]);
+                if (array_keys($dados['atividades']) !== array_keys($destinatariosIds)) {
+                    return back()->with('error', 'Confira a atividade de cada destinatário selecionado.');
+                }
+                $registros = Monitor::iniciar($certificado->id, $destinatariosIds);
+                $agendados = 0;
+                foreach ($destinatariosIds as $i => $userId) {
+                    try {
+                        \App\Jobs\GerarCertificadoAtividadeJob::dispatch(
+                            $certificado->id, $evento->id, $userId, $dados['atividades'][$i],
+                            $semAnexo, $registros[$i]
+                        );
+                        $agendados++;
+                    } catch (\Throwable $e) {
+                        Monitor::falha($registros[$i], 'geracao');
+                        report($e);
+                    }
+                }
+                return redirect()->route('coord.emitirCertificado', ['eventoId' => $evento->id])
+                    ->with($agendados === $numDestinatarios ? 'success' : 'error',
+                        "Emissão de {$agendados} de {$numDestinatarios} certificados agendada em segundo plano. Consulte o acompanhamento do modelo para verificar os envios e eventuais falhas.");
+            }
+
             $validacoes = collect($destinatariosIds)->map(function ($item) {
                 return Hash::make($item . now()->timestamp . mt_rand());
             });
@@ -743,7 +770,6 @@ class CertificadoController extends Controller
             if ($request->has('trabalhos')) $trabalhoIds = $request->trabalhos;
             if ($request->has('palestras')) $palestraIds = $request->palestras;
             if ($request->has('tipo_comissao_id')) $comissaoId = $request->tipo_comissao_id;
-            if ($request->has('atividades')) $atividadeIds = $request->atividades;
 
             $registros = Monitor::iniciar($certificado->id, $destinatariosIds, (int) $destinatarioTipo === 6);
             switch ($destinatarioTipo) {
@@ -853,30 +879,6 @@ class CertificadoController extends Controller
                         } else {
                             $pdf = Pdf::loadView('coordenador.certificado.certificado_preenchivel', ['texto' => $texto, 'qrcode' => $qrcode, 'validacao' => $validacao, 'certificado' => $certificado, 'user' => $user, 'cargo' => "membro da comissão {$comissao->nome}", 'evento' => $evento, 'comissao' => $comissao, 'dataHoje' => $certificado->data->isoFormat('LL'), 'now' => now()->isoFormat('LL')])->setPaper('a4', 'landscape');
                             $this->agendarEmailCertificado($registros[$i], $user->email, new EmailCertificado($user, "membro da comissão {$comissao->nome}", $evento->nome, $pdf));
-                        }
-                        } catch (\Throwable $e) {
-                            Monitor::falha($registros[$i], 'geracao');
-                            report($e);
-                        }
-                    }
-                    break;
-                case Certificado::TIPO_ENUM['inscrito_atividade']:
-                    foreach ($destinatariosIds as $i => $destinarioId) {
-                        try {
-                        Monitor::atualizar($registros[$i], ['geracao' => 'gerando']);
-                        $validacao = $validacoes[$i];
-                        $url_validacao_direta = route('certificado.view', ['hash' => urlencode($validacao)], true);
-                        $qrcode = base64_encode(QrCode::color(106, 63, 89)->backgroundColor(255, 245, 227, 0)->generate($url_validacao_direta));
-                        $certificado->usuarios()->attach($destinarioId, ['validacao' => $validacao, 'atividade_id' => $atividadeIds[$i]]);
-                        $user = User::find($destinarioId);
-                        $atividade = Atividade::find($atividadeIds[$i]);
-                        $texto = $certificado->texto;
-                        if ($semAnexo) {
-                            $link = route('certificado.view', urlencode($validacao));
-                            $this->agendarEmailCertificado($registros[$i], $user->email, new EmailCertificadoSemAnexo($user, "inscrito na atividade {$atividade->titulo}", $evento->nome, $link));
-                        } else {
-                            $pdf = Pdf::loadView('coordenador.certificado.certificado_preenchivel', ['texto' => $texto, 'qrcode' => $qrcode, 'validacao' => $validacao, 'certificado' => $certificado, 'user' => $user, 'cargo' => "inscrito na atividade {$atividade->titulo}", 'evento' => $evento, 'atividade' => $atividade, 'dataHoje' => $certificado->data->isoFormat('LL'), 'now' => now()->isoFormat('LL')])->setPaper('a4', 'landscape');
-                            $this->agendarEmailCertificado($registros[$i], $user->email, new EmailCertificado($user, "inscrito na atividade {$atividade->titulo}", $evento->nome, $pdf));
                         }
                         } catch (\Throwable $e) {
                             Monitor::falha($registros[$i], 'geracao');
@@ -1203,6 +1205,8 @@ class CertificadoController extends Controller
                     return $this->gerar_pdf_certificado($certificado, $certificado_user->user_id, $certificado_user->palestra_id, $evento);
                 case Certificado::TIPO_ENUM['outras_comissoes']:
                     return $this->gerar_pdf_certificado($certificado, $certificado_user->user_id, $certificado_user->comissao_id, $evento);
+                case Certificado::TIPO_ENUM['inscrito_atividade']:
+                    return $this->gerar_pdf_certificado($certificado, $certificado_user->user_id, $certificado_user->atividade_id, $evento);
                 default:
                     return $this->gerar_pdf_certificado($certificado, $certificado_user->user_id, 0, $evento);
             }

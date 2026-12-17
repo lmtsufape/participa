@@ -213,7 +213,7 @@ class User extends Authenticatable
 
     public function certificados()
     {
-        return $this->belongsToMany(Certificado::class, 'certificado_user')->withTrashed()->withPivot('id', 'valido', 'validacao', 'trabalho_id', 'palestra_id', 'comissao_id', 'path')->withTimestamps();
+        return $this->belongsToMany(Certificado::class, 'certificado_user')->withTrashed()->withPivot('id', 'valido', 'validacao', 'trabalho_id', 'palestra_id', 'comissao_id', 'atividade_id', 'path')->withTimestamps();
     }
 
     public function atividades()

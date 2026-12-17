@@ -159,6 +159,9 @@
     </style>
 </head>
     @php
+        if (isset($atividade)) {
+            $texto = $atividade->preencherTagsCertificado($texto);
+        }
         $fontf = null;
         if (preg_match('/font-family:\s*([^;"]+)/i', $texto, $matches)) {
             $fontf = trim($matches[1]);
