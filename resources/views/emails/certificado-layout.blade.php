@@ -24,7 +24,7 @@
                             default => $cargo,
                         };
                     @endphp
-                    <p style="margin:0 0 24px;font-size:16px;line-height:1.7;">Agradecemos a sua contribuição como <strong>{{ $cargoExibido }}</strong> no {{ $evento }}.</p>
+                    <p style="margin:0 0 24px;font-size:16px;line-height:1.7;">Agradecemos a sua {{ str_starts_with($cargoExibido, 'inscrito na atividade ') ? 'participação' : 'contribuição' }} como <strong>{{ $cargoExibido }}</strong> no {{ $evento }}.</p>
                     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                         <tr><td style="padding:20px;background-color:#edf7f9;border-left:4px solid #f2a440;">
                             @if ($comAnexo)
